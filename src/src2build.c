@@ -57,7 +57,6 @@ extern size_t Utf8toSjis(size_t length, char* buffer);
 
 #ifndef __human68k__
 void CreateU2SArray(void) {}
-size_t Utf8toSjis(size_t length, UNUSED char* buffer) { return length; }
 #endif
 
 typedef struct {
@@ -636,3 +635,66 @@ static void Fatal2(const char* mes1, const char* mes2) {
   fprintf(stderr, "%s%s\n", mes1, mes2);
   exit(EXIT_FAILURE);
 }
+
+#ifndef __human68k__
+#ifdef HAVE_ICONV
+#include <iconv.h>
+size_t Utf8toSjis(size_t length, char* buffer) {
+  size_t inBytesLeft = length;
+  size_t outBytesLeft = length * 2;
+  char* outBuffer = Malloc(outBytesLeft);
+  char* inBuf = buffer;
+  char* outBuf = outBuffer;
+  iconv_t cd = iconv_open("CP932", "UTF-8");
+  if (cd == (iconv_t)-1) Fatal("iconv_open() failed");
+  if (iconv(cd, &inBuf, &inBytesLeft, &outBuf, &outBytesLeft) == (size_t)-1) {
+    iconv_close(cd);
+    Free(outBuffer);
+    Fatal("iconv() failed");
+  }
+  iconv_close(cd);
+  size_t outSize = outBuf - outBuffer;
+  if (outSize > length) {
+    Free(outBuffer);
+    Fatal("変換後のサイズが元のサイズを超えました。");
+  }
+  memcpy(buffer, outBuffer, outSize);
+  Free(outBuffer);
+  return outSize;
+}
+#elif defined(_MSC_VER)
+#include <windows.h>
+size_t Utf8toSjis(size_t length, char* buffer) {
+  // UTF-8 -> UTF-16
+  int utf16Length = MultiByteToWideChar(CP_UTF8, 0, buffer, (int)length, NULL, 0);
+  if (utf16Length == 0) Fatal("MultiByteToWideChar() failed");
+  wchar_t* utf16Buffer = Malloc(sizeof(wchar_t) * utf16Length);
+  if (MultiByteToWideChar(CP_UTF8, 0, buffer, (int)length, utf16Buffer, utf16Length) == 0) {
+    Free(utf16Buffer);
+    Fatal("MultiByteToWideChar() failed");
+  }
+  // UTF-16 -> Shift_JIS
+  int sjisLength = WideCharToMultiByte(CP_ACP, 0, utf16Buffer, utf16Length, NULL, 0, NULL, NULL);
+  if (sjisLength == 0) {
+    Free(utf16Buffer);
+    Fatal("WideCharToMultiByte() failed");
+  }
+  char* sjisBuffer = Malloc(sjisLength);
+  if (WideCharToMultiByte(CP_ACP, 0, utf16Buffer, utf16Length, sjisBuffer, sjisLength, NULL, NULL) == 0) {
+    Free(utf16Buffer);
+    Free(sjisBuffer);
+    Fatal("WideCharToMultiByte() failed");
+  }
+  Free(utf16Buffer);
+  if (sjisLength > length) {
+    Free(sjisBuffer);
+    Fatal("変換後のサイズが元のサイズを超えました。");
+  }
+  memcpy(buffer, sjisBuffer, sjisLength);
+  Free(sjisBuffer);
+  return sjisLength;
+};
+#else
+size_t Utf8toSjis(size_t length, char* buffer) { return length; }
+#endif
+#endif
