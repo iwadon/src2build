@@ -20,6 +20,11 @@ if (MSVC)
 else()
   message(STATUS "GCC/Clang detected")
   target_compile_options(${PROJECT_NAME} PRIVATE -funsigned-char -O3 -Wall -Wextra -Werror -pipe)
+  find_package(Iconv)
+  if (Iconv_FOUND)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_ICONV)
+    target_link_libraries(${PROJECT_NAME} Iconv::Iconv)
+  endif()
 endif()
 
 target_sources(${PROJECT_NAME} PRIVATE
